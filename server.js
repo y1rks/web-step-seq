@@ -17,83 +17,100 @@ app.get('*', (_req, res) => {
 
 const ROLE_DRUM = 'drum';
 const ROLE_BASS = 'bass';
-const ROLE_SPECTATOR = 'spectator';
 
-const state = {
-  roles: {},
-  drum: {
-    kick:  Array(16).fill(false),
-    snare: Array(16).fill(false),
-    hihat: Array(16).fill(false),
-    clap:  Array(16).fill(false),
-  },
-  bass: Array.from({ length: 16 }, () => ({ on: false, note: 'C2' })),
-  transport: { bpm: 120, playing: false },
-};
+const rooms = new Map();
+let roomCounter = 0;
 
-function assignRole(socketId) {
-  const taken = Object.values(state.roles);
-  if (!taken.includes(ROLE_DRUM)) {
-    state.roles[socketId] = ROLE_DRUM;
-    return ROLE_DRUM;
+function createRoomState() {
+  return {
+    roles: {},
+    drum: {
+      kick:  Array(16).fill(false),
+      snare: Array(16).fill(false),
+      hihat: Array(16).fill(false),
+      clap:  Array(16).fill(false),
+    },
+    bass: Array.from({ length: 16 }, () => ({ on: false, note: 'C2' })),
+    transport: { bpm: 120, playing: false },
+  };
+}
+
+function findOrCreateRoom() {
+  for (const [roomId, room] of rooms) {
+    const taken = Object.values(room.roles);
+    if (!taken.includes(ROLE_DRUM) || !taken.includes(ROLE_BASS)) {
+      return roomId;
+    }
   }
-  if (!taken.includes(ROLE_BASS)) {
-    state.roles[socketId] = ROLE_BASS;
-    return ROLE_BASS;
-  }
-  state.roles[socketId] = ROLE_SPECTATOR;
-  return ROLE_SPECTATOR;
+  roomCounter++;
+  const roomId = `room-${roomCounter}`;
+  rooms.set(roomId, createRoomState());
+  return roomId;
+}
+
+function assignRole(room) {
+  const taken = Object.values(room.roles);
+  if (!taken.includes(ROLE_DRUM)) return ROLE_DRUM;
+  return ROLE_BASS;
 }
 
 io.on('connection', (socket) => {
-  const role = assignRole(socket.id);
+  const roomId = findOrCreateRoom();
+  const room = rooms.get(roomId);
+  const role = assignRole(room);
+  room.roles[socket.id] = role;
+  socket.join(roomId);
 
   socket.emit('init', {
     role,
-    drum: state.drum,
-    bass: state.bass,
-    transport: state.transport,
+    roomId,
+    drum: room.drum,
+    bass: room.bass,
+    transport: room.transport,
   });
 
-  socket.broadcast.emit('peer:joined', { role });
+  socket.to(roomId).emit('peer:joined', { role });
 
   socket.on('drum:toggle', ({ track, step }) => {
-    if (state.roles[socket.id] !== ROLE_DRUM) return;
-    state.drum[track][step] = !state.drum[track][step];
-    io.emit('drum:update', { track, step, value: state.drum[track][step] });
+    if (room.roles[socket.id] !== ROLE_DRUM) return;
+    room.drum[track][step] = !room.drum[track][step];
+    io.to(roomId).emit('drum:update', { track, step, value: room.drum[track][step] });
   });
 
   socket.on('bass:toggle', ({ step }) => {
-    if (state.roles[socket.id] !== ROLE_BASS) return;
-    state.bass[step].on = !state.bass[step].on;
-    io.emit('bass:update', { step, on: state.bass[step].on });
+    if (room.roles[socket.id] !== ROLE_BASS) return;
+    room.bass[step].on = !room.bass[step].on;
+    io.to(roomId).emit('bass:update', { step, on: room.bass[step].on });
   });
 
   socket.on('bass:note', ({ step, note }) => {
-    if (state.roles[socket.id] !== ROLE_BASS) return;
-    state.bass[step].note = note;
-    io.emit('bass:noteUpdate', { step, note });
+    if (room.roles[socket.id] !== ROLE_BASS) return;
+    room.bass[step].note = note;
+    io.to(roomId).emit('bass:noteUpdate', { step, note });
   });
 
   socket.on('transport:play', () => {
-    state.transport.playing = true;
-    io.emit('transport:play');
+    room.transport.playing = true;
+    io.to(roomId).emit('transport:play');
   });
 
   socket.on('transport:stop', () => {
-    state.transport.playing = false;
-    io.emit('transport:stop');
+    room.transport.playing = false;
+    io.to(roomId).emit('transport:stop');
   });
 
   socket.on('transport:bpm', ({ bpm }) => {
-    state.transport.bpm = bpm;
-    io.emit('transport:bpm', { bpm });
+    room.transport.bpm = bpm;
+    io.to(roomId).emit('transport:bpm', { bpm });
   });
 
   socket.on('disconnect', () => {
-    const disconnectedRole = state.roles[socket.id];
-    delete state.roles[socket.id];
-    io.emit('peer:left', { role: disconnectedRole });
+    const disconnectedRole = room.roles[socket.id];
+    delete room.roles[socket.id];
+    io.to(roomId).emit('peer:left', { role: disconnectedRole });
+    if (Object.keys(room.roles).length === 0) {
+      rooms.delete(roomId);
+    }
   });
 });
 

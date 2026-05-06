@@ -97,6 +97,15 @@ body {
 .role-drum { background: #c0392b; color: #fff; }
 .role-bass { background: #1a6b4a; color: #fff; }
 .role-spectator { background: #444; color: #ccc; }
+.room-badge {
+  padding: 4px 10px;
+  border-radius: 4px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  background: #2a2a3d;
+  color: #888;
+  border: 1px solid #444;
+}
 
 /* ── Transport ──────────────────────────── */
 .transport {

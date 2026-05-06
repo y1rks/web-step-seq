@@ -25,6 +25,7 @@ const INITIAL_BASS = Array.from({ length: 16 }, () => ({ on: false, note: 'C2' }
 export default function App() {
   const [joined, setJoined] = useState(false);
   const [role, setRole] = useState(null);
+  const [roomId, setRoomId] = useState(null);
   const [drum, setDrum] = useState(INITIAL_DRUM);
   const [bass, setBass] = useState(INITIAL_BASS);
   const [bpm, setBpm] = useState(120);
@@ -49,6 +50,7 @@ export default function App() {
 
     socket.on('init', (data) => {
       setRole(data.role);
+      setRoomId(data.roomId);
       setDrum(data.drum);
       setBass(data.bass);
       setBpm(data.transport.bpm);
@@ -156,6 +158,7 @@ export default function App() {
       <header className="app-header">
         <h1>Web Step Sequencer</h1>
         <span className={`role-badge role-${role}`}>{roleLabel}</span>
+        {roomId && <span className="room-badge">{roomId.replace('room-', 'Room ')}</span>}
       </header>
 
       <Transport
