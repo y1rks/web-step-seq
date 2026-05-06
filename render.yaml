@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: web-step-seq
+    runtime: node
+    plan: free
+    buildCommand: npm run setup && npm run build
+    startCommand: node server.js
+    envVars:
+      - key: NODE_ENV
+        value: production
