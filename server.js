@@ -19,7 +19,6 @@ const ROLE_DRUM = 'drum';
 const ROLE_BASS = 'bass';
 
 const rooms = new Map();
-let roomCounter = 0;
 
 function createRoomState() {
   return {
@@ -42,8 +41,9 @@ function findOrCreateRoom() {
       return roomId;
     }
   }
-  roomCounter++;
-  const roomId = `room-${roomCounter}`;
+  let n = 1;
+  while (rooms.has(`room-${n}`)) n++;
+  const roomId = `room-${n}`;
   rooms.set(roomId, createRoomState());
   return roomId;
 }
